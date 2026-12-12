@@ -116,7 +116,7 @@ jobs:
         id: set
         env:
           SELECTED: ${{ inputs.device || (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'pt1570-r10') || 'all' }}
-          SOURCE: ${{ inputs.source || 'lyq1996/rtl9617c-openwrt' }}
+          SOURCE: ${{ inputs.source || (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'crysister/rtl9617c-immortalwrt') || 'lyq1996/rtl9617c-openwrt' }}
         run: |
           set -euo pipefail
           ALL='[
@@ -212,7 +212,6 @@ jobs:
           rustup target add --toolchain 1.100 aarch64-unknown-linux-musl
           rustc +1.100 --version
           rustc +nightly-2026-10-20 --version
-          source "$GITHUB_WORKSPACE/openwrt/feeds/honkfeed/honk/src/.github/ci/pins.env" 2>/dev/null || true
           # Source checkout happens after the firmware tree is cloned; fetch the pinned
           # bpf-linker version directly from the Honk branch's checked-in pin file.
           git clone --depth 1 --branch 6.6-main https://github.com/jian108/honk-inbound.git "$RUNNER_TEMP/honk-inbound"
@@ -449,7 +448,7 @@ jobs:
             [ -n "$HONK_BIN" ] || { echo "::error::未找到 Honk 核心安装文件"; exit 1; }
             grep -aq 'index.html' "$HONK_BIN" || { echo "::error::Honk 二进制未包含 Doona UI"; exit 1; }
             readelf -h "$HONK_BIN" | grep -q 'AArch64' || { echo "::error::Honk 二进制不是 AArch64"; exit 1; }
-            VMLINUX=$(find build_dir -type f -name vmlinux -print -quit 2>/dev/null || true)
+            VMLINUX=$(find build_dir/target-aarch64_cortex-a53_musl -type f -name vmlinux -print -quit 2>/dev/null || true)
             [ -n "$VMLINUX" ] || { echo "::error::未找到内核 vmlinux，无法验证 BTF"; exit 1; }
             readelf -S "$VMLINUX" | grep -q '\.BTF' || { echo "::error::内核 vmlinux 缺少 .BTF"; exit 1; }
             echo "Honk package: $HONK_APK"
