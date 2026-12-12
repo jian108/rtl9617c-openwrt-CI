@@ -6,15 +6,23 @@ name: Build RTL9617C Firmware
 env:
   BUILD_ROOT: /workdir
   CACHE_ROOT: /workdir/openwrt
-  SOURCE: ${{ inputs.source || 'lyq1996/rtl9617c-openwrt' }}
-  UPSTREAM_REF_INPUT: ${{ inputs.upstream_ref || '' }}
+  SOURCE: ${{ inputs.source || (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'crysister/rtl9617c-immortalwrt') || 'lyq1996/rtl9617c-openwrt' }}
+  UPSTREAM_REF_INPUT: ${{ inputs.upstream_ref || (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'master') || '' }}
   TZ: Asia/Shanghai
   IGNORE_CACHE: ${{ inputs.ignore_cache || 'false' }}
-  UPLOAD_RELEASE: ${{ inputs.upload_release || 'true' }}
+  UPLOAD_RELEASE: ${{ inputs.upload_release || (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'false') || 'true' }}
   PRUNE_RELEASE: ${{ inputs.prune_release || 'true' }}
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 on:
+  push:
+    branches:
+      - feature/pt1570-r10-honk-doona
+    paths:
+      - '.github/workflows/build.yml'
+      - 'scripts/enable-honk.sh'
+      - 'configs/**'
+      - 'diy-part*.sh'
   workflow_dispatch:
     inputs:
       source:
@@ -107,7 +115,7 @@ jobs:
       - name: Resolve matrix
         id: set
         env:
-          SELECTED: ${{ inputs.device || 'all' }}
+          SELECTED: ${{ inputs.device || (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'pt1570-r10') || 'all' }}
           SOURCE: ${{ inputs.source || 'lyq1996/rtl9617c-openwrt' }}
         run: |
           set -euo pipefail
@@ -189,27 +197,32 @@ jobs:
           echo "磁盘:"; df -hT
           echo "内存:"; free -h
 
-      - name: Prepare Rust target for RTL9617C
+      - name: Install Honk Rust toolchains and BPF linker
+        if: env.SOURCE == 'crysister/rtl9617c-immortalwrt'
+        shell: bash
         run: |
           set -euo pipefail
-          RUSTUP_BIN=$(command -v rustup || true)
-          if [ -z "$RUSTUP_BIN" ] && [ -x "$HOME/.cargo/bin/rustup" ]; then
-            RUSTUP_BIN="$HOME/.cargo/bin/rustup"
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
           fi
-          if [ -z "$RUSTUP_BIN" ]; then
-            echo "::warning::未找到 rustup，跳过 Rust target 安装（rtl9617c-pon-control 会失败）"
-            exit 0
-          fi
-          export PATH="$(dirname "$RUSTUP_BIN"):$PATH"
-          TARGET=aarch64-unknown-linux-musl
-          echo "安装 Rust target: $TARGET"
-          rustup target add "$TARGET"
-          SYSROOT=$(rustc --print sysroot)
-          if [ ! -d "$SYSROOT/lib/rustlib/$TARGET/lib" ]; then
-            echo "::error::Rust target $TARGET 的 std 未就绪（$SYSROOT）"
-            exit 1
-          fi
-          echo "Rust target 就绪: $TARGET ($SYSROOT)"
+          source "$HOME/.cargo/env"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.100 --profile minimal --target aarch64-unknown-linux-musl
+          rustup toolchain install nightly-2026-10-20 --profile minimal --component rust-src --component llvm-tools
+          rustup target add --toolchain 1.100 aarch64-unknown-linux-musl
+          rustc +1.100 --version
+          rustc +nightly-2026-10-20 --version
+          source "$GITHUB_WORKSPACE/openwrt/feeds/honkfeed/honk/src/.github/ci/pins.env" 2>/dev/null || true
+          # Source checkout happens after the firmware tree is cloned; fetch the pinned
+          # bpf-linker version directly from the Honk branch's checked-in pin file.
+          git clone --depth 1 --branch 6.6-main https://github.com/jian108/honk-inbound.git "$RUNNER_TEMP/honk-inbound"
+          source "$RUNNER_TEMP/honk-inbound/.github/ci/pins.env"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bpf-linker.tar.zst" \
+            "https://github.com/aya-rs/bpf-linker/releases/download/v$BPF_LINKER_VERSION/bpf-linker-x86_64-unknown-linux-musl.tar.zst"
+          echo "$BPF_LINKER_SHA256  $RUNNER_TEMP/bpf-linker.tar.zst" | sha256sum -c -
+          zstd -dc "$RUNNER_TEMP/bpf-linker.tar.zst" | tar -xf - -C "$HOME/.cargo/bin"
+          chmod +x "$HOME/.cargo/bin/bpf-linker"
+          bpf-linker --version
 
       - name: Clone upstream source
         run: |
@@ -268,8 +281,17 @@ jobs:
           echo 1 > tmp/.build
           echo "缓存来源: ${{ steps.cache-restore.outputs.cache-matched-key }}"
 
+      - name: Add Honk package feed
+        if: env.SOURCE == 'crysister/rtl9617c-immortalwrt'
+        run: |
+          set -euo pipefail
+          cd "$CACHE_ROOT"
+          grep -q '^src-git honkfeed ' feeds.conf.default || \
+            echo 'src-git honkfeed https://github.com/daeuniverse/openwrt-packages' >> feeds.conf.default
+
       - name: Update & install feeds
         run: |
+          set -euo pipefail
           cd "$CACHE_ROOT"
           ./scripts/feeds update -a
           ./scripts/feeds install -a
@@ -286,6 +308,13 @@ jobs:
           PROFILE: ${{ matrix.profile }}
         run: |
           bash scripts/prepare-config.sh "$PROFILE"
+
+      - name: Integrate Honk + Doona + LuCI
+        if: ${{ matrix.profile == 'youhua_pt1570_r10_4ge' && env.SOURCE == 'crysister/rtl9617c-immortalwrt' }}
+        run: |
+          set -euo pipefail
+          cd "$CACHE_ROOT"
+          bash "$GITHUB_WORKSPACE/scripts/enable-honk.sh" "$CACHE_ROOT"
 
       - name: Apply defaults (diy-part2.sh)
         env:
@@ -410,6 +439,23 @@ jobs:
             exit 1
           fi
           echo "固件产物: ${ITB_COUNT} 个 .itb"
+
+          if [ "$SOURCE" = "crysister/rtl9617c-immortalwrt" ]; then
+            HONK_APK=$(find bin/packages -type f -name 'honk_*.apk' -print -quit 2>/dev/null || true)
+            LUCI_APK=$(find bin/packages -type f -name 'luci-app-honk_*.apk' -print -quit 2>/dev/null || true)
+            [ -n "$HONK_APK" ] || { echo "::error::未生成 Honk APK"; exit 1; }
+            [ -n "$LUCI_APK" ] || { echo "::error::未生成 luci-app-honk APK"; exit 1; }
+            HONK_BIN=$(find build_dir -type f -path '*/usr/bin/honk-core' -print -quit 2>/dev/null || true)
+            [ -n "$HONK_BIN" ] || { echo "::error::未找到 Honk 核心安装文件"; exit 1; }
+            grep -aq 'index.html' "$HONK_BIN" || { echo "::error::Honk 二进制未包含 Doona UI"; exit 1; }
+            readelf -h "$HONK_BIN" | grep -q 'AArch64' || { echo "::error::Honk 二进制不是 AArch64"; exit 1; }
+            VMLINUX=$(find build_dir -type f -name vmlinux -print -quit 2>/dev/null || true)
+            [ -n "$VMLINUX" ] || { echo "::error::未找到内核 vmlinux，无法验证 BTF"; exit 1; }
+            readelf -S "$VMLINUX" | grep -q '\.BTF' || { echo "::error::内核 vmlinux 缺少 .BTF"; exit 1; }
+            echo "Honk package: $HONK_APK"
+            echo "LuCI package: $LUCI_APK"
+            echo "Honk core contains embedded Doona; kernel vmlinux has .BTF."
+          fi
 
           echo "status=success" >> "$GITHUB_OUTPUT"
           echo "FILE_DATE=_$(date '+%Y%m%d%H%M')" >> "$GITHUB_ENV"
