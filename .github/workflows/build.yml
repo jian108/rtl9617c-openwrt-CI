@@ -460,7 +460,16 @@ jobs:
           if [ "$SOURCE" = "crysister/rtl9617c-immortalwrt" ]; then
             HONK_APK=$(find bin/packages -type f -name 'honk_*.apk' -print -quit 2>/dev/null || true)
             LUCI_APK=$(find bin/packages -type f -name 'luci-app-honk_*.apk' -print -quit 2>/dev/null || true)
-            [ -n "$HONK_APK" ] || { echo "::error::未生成 Honk APK"; exit 1; }
+            if [ -z "$HONK_APK" ]; then
+              echo "::error::未生成 Honk APK；输出以下诊断信息："
+              echo "---- Honk package config ----"
+              grep -E '^(CONFIG_PACKAGE_(honk|luci-app-honk|luci-lib-daeuniverse|vmlinux-btf-builtin|v2ray-geoip|v2ray-geosite)=|# CONFIG_PACKAGE_(honk|luci-app-honk|luci-lib-daeuniverse|vmlinux-btf-builtin|v2ray-geoip|v2ray-geosite) is not set)' .config || true
+              echo "---- Honk package files ----"
+              find bin/packages -type f -iname '*honk*' -print 2>/dev/null | head -100 || true
+              echo "---- Honk build directories ----"
+              find build_dir -maxdepth 4 -iname '*honk*' -print 2>/dev/null | head -100 || true
+              exit 1
+            fi
             [ -n "$LUCI_APK" ] || { echo "::error::未生成 luci-app-honk APK"; exit 1; }
             HONK_BIN=$(find build_dir -type f -path '*/usr/bin/honk-core' -print -quit 2>/dev/null || true)
             [ -n "$HONK_BIN" ] || { echo "::error::未找到 Honk 核心安装文件"; exit 1; }
