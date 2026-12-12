@@ -1,3 +1,4 @@
+# PT1570-R10 Honk + Doona build trigger
 name: Build RTL9617C Firmware
 
 # 借鉴 Actions-OpenWrt-AN758X 的编译流程：先在 /workdir 拉取源码，
