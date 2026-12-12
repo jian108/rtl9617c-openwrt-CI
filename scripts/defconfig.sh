@@ -20,3 +20,28 @@ if [ "$N" -ne 1 ]; then
 fi
 
 echo "配置校验通过: $(grep '^CONFIG_TARGET_rtl9617c_generic_DEVICE_.*=y' .config)"
+
+# Honk must survive Kconfig resolution. Do not spend another long firmware
+# build if make defconfig silently drops it or one of its companion packages.
+required_honk_packages=(
+  CONFIG_PACKAGE_honk
+  CONFIG_PACKAGE_luci-app-honk
+  CONFIG_PACKAGE_luci-lib-daeuniverse
+  CONFIG_PACKAGE_vmlinux-btf-builtin
+  CONFIG_PACKAGE_v2ray-geoip
+  CONFIG_PACKAGE_v2ray-geosite
+)
+missing=0
+for symbol in "${required_honk_packages[@]}"; do
+  value="$(grep -E "^(${symbol}=|# ${symbol} is not set)" .config | tail -1 || true)"
+  if [ "$value" != "${symbol}=y" ]; then
+    echo "::error::make defconfig 后 Honk 必需包未保持启用: ${symbol}; 当前值: ${value:-未定义}"
+    missing=1
+  else
+    echo "Honk config OK: $value"
+  fi
+done
+if [ "$missing" -ne 0 ]; then
+  echo "::error::Honk package selection failed; stop before toolchain/firmware compilation."
+  exit 1
+fi
