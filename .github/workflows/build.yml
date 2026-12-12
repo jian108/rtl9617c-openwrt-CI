@@ -458,7 +458,8 @@ jobs:
           echo "固件产物: ${ITB_COUNT} 个 .itb"
 
           if [ "$SOURCE" = "crysister/rtl9617c-immortalwrt" ]; then
-            HONK_APK=$(find bin/packages -type f -name 'honk_*.apk' -print -quit 2>/dev/null || true)
+            # OpenWrt APK filenames use hyphens (honk-<version>.apk), not underscores.
+            HONK_APK=$(find bin/packages -type f -name 'honk-*.apk' -print -quit 2>/dev/null || true)
             LUCI_APK=$(find bin/packages -type f -name 'luci-app-honk_*.apk' -print -quit 2>/dev/null || true)
             if [ -z "$HONK_APK" ]; then
               echo "::error::未生成 Honk APK；输出以下诊断信息："
