@@ -212,8 +212,24 @@ jobs:
           rustup toolchain install 1.100 --profile minimal --target aarch64-unknown-linux-musl
           rustup toolchain install nightly-2026-10-20 --profile minimal --component rust-src --component llvm-tools
           rustup target add --toolchain 1.100 aarch64-unknown-linux-musl
+
+          # OpenWrt's rtl9617c-pon-control package invokes the rustup shim
+          # directly (RUSTC=$HOME/.cargo/bin/rustc), without a +toolchain suffix.
+          # Pin the default toolchain so that invocation sees the AArch64 musl
+          # standard library installed above. Honk's own crate rust-toolchain
+          # files still select its pinned stable/nightly toolchains.
+          rustup default 1.100
+          rustup show active-toolchain
+          rustc --version
           rustc +1.100 --version
           rustc +nightly-2026-10-20 --version
+
+          TARGET_LIBDIR="$(rustc --print target-libdir --target aarch64-unknown-linux-musl)"
+          if ! compgen -G "$TARGET_LIBDIR/libcore-*.rlib" >/dev/null; then
+            echo "::error::默认 Rust toolchain 缺少 aarch64-unknown-linux-musl 的 core 标准库：$TARGET_LIBDIR"
+            exit 1
+          fi
+          echo "Rust AArch64 musl target verified: $TARGET_LIBDIR"
           # Source checkout happens after the firmware tree is cloned; fetch the pinned
           # bpf-linker version directly from the Honk branch's checked-in pin file.
           git clone --depth 1 --branch 6.6-main https://github.com/jian108/honk-inbound.git "$RUNNER_TEMP/honk-inbound"
