@@ -6,11 +6,11 @@ name: Build RTL9617C Firmware
 env:
   BUILD_ROOT: /workdir
   CACHE_ROOT: /workdir/openwrt
-  SOURCE: ${{ inputs.source || (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'crysister/rtl9617c-immortalwrt') || 'lyq1996/rtl9617c-openwrt' }}
-  UPSTREAM_REF_INPUT: ${{ inputs.upstream_ref || (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'master') || '' }}
+  SOURCE: ${{ (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'crysister/rtl9617c-immortalwrt') || inputs.source || 'lyq1996/rtl9617c-openwrt' }}
+  UPSTREAM_REF_INPUT: ${{ (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'master') || inputs.upstream_ref || '' }}
   TZ: Asia/Shanghai
   IGNORE_CACHE: ${{ inputs.ignore_cache || 'false' }}
-  UPLOAD_RELEASE: ${{ inputs.upload_release || (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'false') || 'true' }}
+  UPLOAD_RELEASE: ${{ (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'false') || inputs.upload_release || 'true' }}
   PRUNE_RELEASE: ${{ inputs.prune_release || 'true' }}
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -115,8 +115,8 @@ jobs:
       - name: Resolve matrix
         id: set
         env:
-          SELECTED: ${{ inputs.device || (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'pt1570-r10') || 'all' }}
-          SOURCE: ${{ inputs.source || (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'crysister/rtl9617c-immortalwrt') || 'lyq1996/rtl9617c-openwrt' }}
+          SELECTED: ${{ (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'pt1570-r10') || inputs.device || 'all' }}
+          SOURCE: ${{ (github.ref_name == 'feature/pt1570-r10-honk-doona' && 'crysister/rtl9617c-immortalwrt') || inputs.source || 'lyq1996/rtl9617c-openwrt' }}
         run: |
           set -euo pipefail
           ALL='[
