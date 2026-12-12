@@ -94,10 +94,12 @@ for item in "${required_packages[@]}"; do
 done
 
 # Fail early if geodata packages are absent from the selected ImmortalWrt feeds.
-if ! find "$SRC/feeds" -path '*/v2ray-geodata/Makefile' -o -path '*/v2ray-geodata/Makefile' | grep -q .; then
+GEO_MAKEFILE="$(find "$SRC/feeds" -type f -path '*/v2ray-geodata/Makefile' -print -quit)"
+if [ -z "$GEO_MAKEFILE" ]; then
   echo "::error::feeds 中未找到 v2ray-geodata；Honk 运行所需的 GeoIP/GeoSite 包无法满足"
   exit 1
 fi
+echo "GeoIP/GeoSite package source: $GEO_MAKEFILE"
 
 echo "PT1570-R10 Honk integration prepared."
 echo "Kernel BTF/eBPF/NFQUEUE Kconfig fragment enabled."
