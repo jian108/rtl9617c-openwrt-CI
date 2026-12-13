@@ -410,7 +410,7 @@ jobs:
           cd "$CACHE_ROOT"
           echo "先独立编译 RTL9617C 内核，提前验证 BTF，避免完整固件编译后才发现内核配置无效。"
           make target/linux/compile -j"$(nproc)" || make target/linux/compile -j1 V=s
-          KERNEL_DIR="$(find build_dir/target-aarch64_cortex-a53_musl -type f -path '*/linux-rtl9617c_generic/linux-*/.config' -printf '%h\\n' -quit 2>/dev/null || true)"
+          KERNEL_DIR="$(find build_dir/target-aarch64_cortex-a53_musl -type f -path '*/linux-rtl9617c_generic/linux-*/.config' -printf '%h\n' -quit 2>/dev/null || true)"
           [ -n "$KERNEL_DIR" ] || { echo "::error::内核编译后仍未找到 RTL9617C Linux .config"; find build_dir/target-aarch64_cortex-a53_musl -maxdepth 5 -name .config -print | head -30; exit 1; }
           echo "Kernel config: $KERNEL_DIR/.config"
           grep -E '^(CONFIG_DEBUG_INFO=|CONFIG_DEBUG_INFO_BTF=|CONFIG_DEBUG_INFO_BTF_MODULES=|CONFIG_DEBUG_INFO_DWARF5=|CONFIG_DEBUG_INFO_REDUCED=|# CONFIG_DEBUG_INFO_REDUCED is not set)' "$KERNEL_DIR/.config" || true
@@ -418,7 +418,7 @@ jobs:
           grep -q '^CONFIG_DEBUG_INFO_BTF=y$' "$KERNEL_DIR/.config" || { echo "::error::内核 CONFIG_DEBUG_INFO_BTF 未启用；检查 CONFIG_KERNEL_DEBUG_INFO_BTF 与 reduced 配置"; exit 1; }
           VMLINUX="$KERNEL_DIR/vmlinux"
           [ -s "$VMLINUX" ] || { echo "::error::内核 vmlinux 不存在: $VMLINUX"; exit 1; }
-          readelf -S "$VMLINUX" | grep -q '\\.BTF' || { echo "::error::内核已编译但 vmlinux 没有 .BTF；停止完整固件编译"; exit 1; }
+          readelf -S "$VMLINUX" | grep -q '\.BTF' || { echo "::error::内核已编译但 vmlinux 没有 .BTF；停止完整固件编译"; exit 1; }
           echo "内核 BTF 提前验证通过: $VMLINUX"
 
       - name: Compile firmware
