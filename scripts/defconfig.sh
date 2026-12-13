@@ -41,6 +41,23 @@ for symbol in "${required_honk_packages[@]}"; do
     echo "Honk config OK: $value"
   fi
 done
+required_kernel_options=(
+  CONFIG_KERNEL_DEBUG_INFO
+  CONFIG_KERNEL_DEBUG_INFO_BTF
+)
+for symbol in "${required_kernel_options[@]}"; do
+  value="$(grep -E "^(${symbol}=|# ${symbol} is not set)" .config | tail -1 || true)"
+  if [ "$value" != "${symbol}=y" ]; then
+    echo "::error::内核 BTF 前置配置缺失: ${symbol}; 当前值: ${value:-未定义}"
+    missing=1
+  else
+    echo "Kernel BTF config OK: $value"
+  fi
+done
+if grep -q '^CONFIG_KERNEL_DEBUG_INFO_REDUCED=y' .config; then
+  echo "::error::CONFIG_KERNEL_DEBUG_INFO_REDUCED=y 与完整 BTF 类型信息冲突"
+  missing=1
+fi
 if [ "$missing" -ne 0 ]; then
   echo "::error::Honk package selection failed; stop before toolchain/firmware compilation."
   exit 1
