@@ -54,10 +54,6 @@ echo "HONK_SOURCE_COMMIT=$HONK_COMMIT" >> "$GITHUB_ENV"
 # Honk CO-RE requires kernel BTF and TC/eBPF + NFQUEUE support.
 # These are kernel Kconfig symbols, not userspace package selections.
 required_kernel=(
-  CONFIG_DEBUG_INFO=y
-  CONFIG_DEBUG_INFO_DWARF5=y
-  CONFIG_DEBUG_INFO_BTF=y
-  CONFIG_DEBUG_INFO_BTF_MODULES=y
   CONFIG_BPF=y
   CONFIG_BPF_SYSCALL=y
   CONFIG_BPF_JIT=y
@@ -76,6 +72,22 @@ for item in "${required_kernel[@]}"; do
   sed -i "/^$key=/d; /^# $key is not set$/d" "$KERNEL_CONFIG"
   echo "$item" >> "$KERNEL_CONFIG"
 done
+
+# OpenWrt exposes kernel debug/BTF controls as top-level CONFIG_KERNEL_* symbols.
+# include/kernel-defaults.mk maps these into the real Linux .config; setting raw
+# CONFIG_DEBUG_INFO_* only in target fragments can be overridden by generic config.
+required_kernel_options=(
+  CONFIG_KERNEL_DEBUG_INFO=y
+  CONFIG_KERNEL_DEBUG_INFO_BTF=y
+)
+for item in "${required_kernel_options[@]}"; do
+  key="${item%%=*}"
+  sed -i "/^$key=/d; /^# $key is not set$/d" .config
+  echo "$item" >> .config
+done
+key=CONFIG_KERNEL_DEBUG_INFO_REDUCED
+sed -i "/^$key=/d; /^# $key is not set$/d" .config
+echo "# $key is not set" >> .config
 
 # Include the Honk core, its LuCI app/shared library, built-in-BTF provider,
 # and GeoIP/GeoSite databases in the firmware image.
